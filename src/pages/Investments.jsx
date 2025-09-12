@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { selectInvestments, deleteInvestment } from "../store/investmentsSlice";
-import StatCard from "../components/StatCard"; // ✅ fixed
-import InvestmentPieChart from "../components/InvestmentPieChart"; // ✅ fixed
-import Modal from "../components/Modal"; // ✅ fixed
+import { useData } from "../context/DataContext";
+import { formatCurrency } from "../utils/currencyFormatter";
+import StatCard from "../components/StatCard";
+import InvestmentPieChart from "../components/InvestmentPieChart";
+import Modal from "../components/Modal"; 
 import InvestmentForm from "../components/InvestmentForm";
 import {
   PlusIcon,
@@ -14,8 +14,7 @@ import {
 } from "@heroicons/react/24/solid";
 
 const Investments = () => {
-  const dispatch = useDispatch();
-  const investments = useSelector(selectInvestments);
+  const { investments, deleteInvestment } = useData();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingInvestment, setEditingInvestment] = useState(null);
 
@@ -31,15 +30,9 @@ const Investments = () => {
 
   const handleDelete = (id) => {
     if (window.confirm("Are you sure you want to delete this investment?")) {
-      dispatch(deleteInvestment(id));
+      deleteInvestment(id);
     }
   };
-
-  const formatCurrency = (amount) =>
-    new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(amount);
 
   const totalInvested = investments.reduce(
     (sum, i) => sum + i.amountInvested,

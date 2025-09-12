@@ -1,79 +1,79 @@
-import React, { createContext, useReducer, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect } from "react";
 
-const initialState = {
-  transactions: [],
-  investments: [],
-};
+export const DataContext = createContext();
 
-const appReducer = (state, action) => {
-  switch (action.type) {
-    case 'SET_STATE':
-      return action.payload;
-    case 'ADD_TRANSACTION':
-      return { ...state, transactions: [action.payload, ...state.transactions] };
-    case 'UPDATE_TRANSACTION':
-      return {
-        ...state,
-        transactions: state.transactions.map((t) =>
-          t.id === action.payload.id ? action.payload : t
-        ),
-      };
-    case 'DELETE_TRANSACTION':
-      return {
-        ...state,
-        transactions: state.transactions.filter((t) => t.id !== action.payload),
-      };
-    case 'ADD_INVESTMENT':
-      return { ...state, investments: [action.payload, ...state.investments] };
-    case 'UPDATE_INVESTMENT':
-      return {
-        ...state,
-        investments: state.investments.map((i) =>
-          i.id === action.payload.id ? action.payload : i
-        ),
-      };
-    case 'DELETE_INVESTMENT':
-      return {
-        ...state,
-        investments: state.investments.filter((i) => i.id !== action.payload),
-      };
-    default:
-      return state;
-  }
-};
+export const DataProvider = ({ children }) => {// childeren ko apn ne waha se pass kiya ha 
+  const [transactions, setTransactions] = useState(() => {
+    const savedData = localStorage.getItem("financeDashboardState");
+    if (savedData) {
+      const parsedData = JSON.parse(savedData);
+      return parsedData.transactions || [];
+    }
+    return [];
+  });
 
-export const DataContext = createContext({
-  state: initialState,
-  dispatch: () => null,
-});
-
-export const DataProvider = ({ children }) => {
-  const [state, dispatch] = useReducer(appReducer, initialState);
+  const [investments, setInvestments] = useState(() => {
+    const savedData = localStorage.getItem("financeDashboardState");
+    if (savedData) {
+      const parsedData = JSON.parse(savedData);
+      return parsedData.investments || [];
+    }
+    return [];
+  });
 
   useEffect(() => {
-    try {
-      const storedState = localStorage.getItem('financeDashboardState');
-      if (storedState) {
-        dispatch({ type: 'SET_STATE', payload: JSON.parse(storedState) });
-      }
-    } catch (error) {
-      console.error('Could not load state from local storage', error);
-    }
-  }, []);
+    localStorage.setItem(
+      "financeDashboardState",
+      JSON.stringify({ transactions, investments })
+    );
+  }, [transactions, investments]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('financeDashboardState', JSON.stringify(state));
-    } catch (error) {
-      console.error('Could not save state to local storage', error);
-    }
-  }, [state]);
+  const addTransaction = (transaction) => {
+    setTransactions((prev) => [
+      { ...transaction, id: crypto.randomUUID() },
+      ...prev,
+    ]);
+  };
 
-  return (
-    <DataContext.Provider value={{ state, dispatch }}>
-      {children}
-    </DataContext.Provider>
-  );
+  const updateTransaction = (updatedTransaction) => {
+    setTransactions((prev) =>
+      prev.map((t) => (t.id === updatedTransaction.id ? updatedTransaction : t))
+    );
+  };
+
+  const deleteTransaction = (id) => {
+    setTransactions((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const addInvestment = (investment) => {
+    setInvestments((prev) => [
+      { ...investment, id: crypto.randomUUID() },
+      ...prev,
+    ]);
+  };
+
+  const updateInvestment = (updatedInvestment) => {
+    setInvestments((prev) =>
+      prev.map((i) => (i.id === updatedInvestment.id ? updatedInvestment : i))
+    );
+  };
+
+  const deleteInvestment = (id) => {
+    setInvestments((prev) => prev.filter((i) => i.id !== id));
+  };
+
+  const value = {
+    transactions,
+    investments,
+    addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    addInvestment,
+    updateInvestment,
+    deleteInvestment,
+  };
+
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 };
 
 export const useData = () => useContext(DataContext);

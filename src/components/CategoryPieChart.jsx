@@ -1,14 +1,7 @@
 import React from "react";
-import { useSelector } from "react-redux";
-import { selectTransactions } from "../store/transactionsSlice";
-import {
-  PieChart,
-  Pie,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  Legend,
-} from "recharts";
+import { useData } from "../context/DataContext";
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
+import { formatCurrency } from "../utils/currencyFormatter";
 
 const COLORS = [
   "#8884d8",
@@ -20,8 +13,66 @@ const COLORS = [
   "#ffbb28",
 ];
 
+// Custom label component for showing category names inside the donut
+const CustomLabel = ({
+  cx,
+  cy,
+  midAngle,
+  innerRadius,
+  outerRadius,
+  percent,
+  name,
+  value,
+}) => {
+  const RADIAN = Math.PI / 180;
+  // Calculate the position for the label
+  const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+  const x = cx + radius * Math.cos(-midAngle * RADIAN);
+  const y = cy + radius * Math.sin(-midAngle * RADIAN);
+
+  // Only show labels for segments that are big enough (more than 5%)
+  if (percent < 0.05) return null;
+
+  return (
+    <text
+      x={x}
+      y={y}
+      fill="white"
+      textAnchor="middle"
+      dominantBaseline="central"
+      className="text-xs font-medium"
+    >
+      {name}
+    </text>
+  );
+};
+
+// Center legend component
+const CenterLegend = ({ total }) => {
+  return (
+    <g>
+      <text
+        x="50%"
+        y="50%"
+        textAnchor="middle"
+        className="text-xl font-bold fill-white"
+      >
+        Total
+      </text>
+      <text
+        x="50%"
+        y="58%"
+        textAnchor="middle"
+        className="text-lg font-semibold fill-gray-300"
+      >
+        {formatCurrency(total)}
+      </text>
+    </g>
+  );
+};
+
 const CategoryPieChart = () => {
-  const transactions = useSelector(selectTransactions);
+  const {transactions} = useData();
   const expenseData = transactions
     .filter((t) => t.type === "EXPENSE")
     .reduce((acc, t) => {
@@ -33,6 +84,8 @@ const CategoryPieChart = () => {
       }
       return acc;
     }, []);
+
+  const total = expenseData.reduce((sum, item) => sum + item.value, 0);//ye kese hua 
 
   if (expenseData.length === 0) {
     return (
@@ -54,7 +107,9 @@ const CategoryPieChart = () => {
             cx="50%"
             cy="50%"
             labelLine={false}
+            label={CustomLabel}
             outerRadius={110}
+            innerRadius={60}
             fill="#8884d8"
             dataKey="value"
             nameKey="name"
@@ -72,9 +127,11 @@ const CategoryPieChart = () => {
               border: "none",
               borderRadius: "0.5rem",
             }}
+            formatter={(value) => formatCurrency(value)}
             itemStyle={{ color: "#d1d5db" }}
           />
-          <Legend />
+          {/* Render the center legend */}
+          <CenterLegend total={total} />
         </PieChart>
       </ResponsiveContainer>
     </div>

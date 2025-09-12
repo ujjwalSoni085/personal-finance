@@ -1,13 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import {
-  addTransaction,
-  updateTransaction,
-  selectCategories,
-} from "../store/transactionsSlice";
+import { useData } from "../context/DataContext";
 const TransactionForm = ({ transaction, onClose }) => {
-  const dispatch = useDispatch();
-  const categories = useSelector(selectCategories);
+  const { addTransaction, updateTransaction } = useData();
   const [formData, setFormData] = useState({
     type: "EXPENSE",
     category: "FOOD",
@@ -44,9 +38,9 @@ const TransactionForm = ({ transaction, onClose }) => {
     }
 
     if (transaction) {
-      dispatch(updateTransaction({ ...formData, id: transaction.id }));
+      updateTransaction({ ...formData, id: transaction.id });
     } else {
-      dispatch(addTransaction({ ...formData, id: crypto.randomUUID() }));
+      addTransaction(formData);
     }
     onClose();
   };
@@ -71,7 +65,7 @@ const TransactionForm = ({ transaction, onClose }) => {
     if (!availableCategories.includes(formData.category)) {
       setFormData((prev) => ({ ...prev, category: availableCategories[0] }));
     }
-  }, [formData.type]);
+  }, [formData.type]);//this change the category when type change
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">

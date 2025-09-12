@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from "react";
-import { useDispatch } from "react-redux";
-import { addInvestment, updateInvestment } from "../store/investmentsSlice";
+import { useData } from "../context/DataContext";
 
 const InvestmentForm = ({ investment, onClose }) => {
-  const dispatch = useDispatch();
+  const { addInvestment, updateInvestment } = useData();
   const [formData, setFormData] = useState({
     type: "STOCK", // default type
     name: "",
     amountInvested: 0,
     currentValue: 0,
+    // it return date in ["2025-09-09", "14:05:30.123Z"] format so we need only first part
     startDate: new Date().toISOString().split("T")[0],
     maturityDate: "",
   });
@@ -42,11 +42,11 @@ const InvestmentForm = ({ investment, onClose }) => {
       alert("Please fill in a valid name and amount.");
       return;
     }
-
+    // if before invesment exist then update else add new
     if (investment) {
-      dispatch(updateInvestment({ ...formData, id: investment.id }));
+      updateInvestment({ ...formData, id: investment.id });
     } else {
-      dispatch(addInvestment({ ...formData, id: crypto.randomUUID() }));
+      addInvestment(formData);
     }
     onClose();
   };
@@ -69,7 +69,7 @@ const InvestmentForm = ({ investment, onClose }) => {
       </div>
       <div>
         <label className="block text-sm font-medium text-gray-300">
-          Name (e.g., AAPL, Vanguard 500)
+          Name (e.g.,cdsl,cams)
         </label>
         <input
           type="text"

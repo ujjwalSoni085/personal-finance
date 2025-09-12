@@ -1,16 +1,12 @@
 import React, { useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import {
-  selectTransactions,
-  deleteTransaction,
-} from "../store/transactionsSlice";
+import { useData } from "../context/DataContext";
+import { formatCurrency } from "../utils/currencyFormatter";
 import Modal from "../components/Modal";
 import TransactionForm from "../components/TransactionForm";
 import { PlusIcon, PencilIcon, TrashIcon } from "@heroicons/react/24/solid";
 
 const Transactions = () => {
-  const dispatch = useDispatch();
-  const transactions = useSelector(selectTransactions);
+  const { transactions, deleteTransaction } = useData();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState(null);
 
@@ -26,15 +22,9 @@ const Transactions = () => {
 
   const handleDelete = (id) => {
     if (window.confirm("Are you sure you want to delete this transaction?")) {
-      dispatch(deleteTransaction(id));
+      deleteTransaction(id);
     }
   };
-
-  const formatCurrency = (amount) =>
-    new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(amount);
 
   return (
     <div className="space-y-6">
@@ -98,6 +88,7 @@ const Transactions = () => {
                       >
                         <PencilIcon className="h-5 w-5" />
                       </button>
+
                       <button
                         onClick={() => handleDelete(t.id)}
                         className="text-red-400 hover:text-red-300"

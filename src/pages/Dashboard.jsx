@@ -1,7 +1,6 @@
 import React from "react";
-import { useSelector } from "react-redux";
-import { selectTransactions } from "../store/transactionsSlice";
-import { selectInvestments } from "../store/investmentsSlice";
+import { useData } from "../context/DataContext";
+import { formatCurrency } from "../utils/currencyFormatter";
 import StatCard from "../components/StatCard";
 import CategoryPieChart from "../components/CategoryPieChart";
 import {
@@ -12,8 +11,7 @@ import {
 } from "@heroicons/react/24/outline";
 
 const Dashboard = () => {
-  const transactions = useSelector(selectTransactions);
-  const investments = useSelector(selectInvestments);
+  const { transactions, investments } = useData();
 
   const totalIncome = transactions
     .filter((t) => t.type === "INCOME")
@@ -28,13 +26,7 @@ const Dashboard = () => {
   const totalInvestment = investments.reduce(
     (sum, i) => sum + i.currentValue,
     0
-  );
-
-  const formatCurrency = (amount) =>
-    new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(amount);
+  ); //sum the total value of investments
 
   return (
     <div className="space-y-8">

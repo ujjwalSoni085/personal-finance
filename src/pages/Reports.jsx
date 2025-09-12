@@ -1,9 +1,6 @@
 import React, { useState, useMemo } from "react";
-import { useSelector } from "react-redux";
-import {
-  selectTransactions,
-  selectCategories,
-} from "../store/transactionsSlice";
+import { useData } from "../context/DataContext";
+import { formatCurrency } from "../utils/currencyFormatter";
 
 const TRANSACTION_TYPE = {
   INCOME: "INCOME",
@@ -11,69 +8,94 @@ const TRANSACTION_TYPE = {
 };
 
 const Reports = () => {
-  const transactions = useSelector(selectTransactions);
-  const categories = useSelector(selectCategories);
+  const { transactions } = useData();
+
+  //we took unique categories from transactions and put in array
+  const categories = [...new Set(transactions.map((t) => t.category))];
   const today = new Date();
+
+  //formatted our dates
+  const todayStr = today.toISOString().split("T")[0];
+
+  //find the first day of month
   const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1)
     .toISOString()
     .split("T")[0];
-  const todayStr = today.toISOString().split("T")[0];
 
+  // created a state for filters with default values
   const [filters, setFilters] = useState({
     startDate: firstDayOfMonth,
     endDate: todayStr,
     category: "All",
-    sortBy: "date", // new sort option
-    sortOrder: "desc", // new sort order
+    type: "All",
+    sortBy: "date",
+    sortOrder: "desc",
   });
 
   const handleFilterChange = (e) => {
-    setFilters({ ...filters, [e.target.name]: e.target.value });
-  };
-
-  const setDateRange = (period) => {
-    const end = new Date();
-    let start = new Date();
-    if (period === "weekly") {
-      start.setDate(end.getDate() - 7);
-    } else if (period === "monthly") {
-      start.setMonth(end.getMonth() - 1);
-    } else if (period === "yearly") {
-      start.setFullYear(end.getFullYear() - 1);
+    const { name, value } = e.target;
+    if (name === "category" && value !== "All") {
+      setFilters((prev) => ({
+        ...prev,
+        category: value,
+        type: "EXPENSE",
+      }));
+    } else if (name === "category" && value === "All") {
+      setFilters((prev) => ({
+        ...prev,
+        category: value,
+        type: prev.type, // keep current type
+      }));
+    } else {
+      setFilters((prev) => ({ ...prev, [name]: value }));
     }
-    setFilters({
-      ...filters,
-      startDate: start.toISOString().split("T")[0],
-      endDate: end.toISOString().split("T")[0],
-    });
   };
 
-  const filteredTransactions = useMemo(() => {
+  const filteredAndSortedTransactions = useMemo(() => {
+    // First, apply all filters
     const filtered = transactions.filter((t) => {
+      // Parse dates once for efficiency
       const transactionDate = new Date(t.date);
       const startDate = new Date(filters.startDate);
       const endDate = new Date(filters.endDate);
-      endDate.setHours(23, 59, 59, 999); // Include full end day
+      endDate.setHours(23, 59, 59, 999); // Include full end day horu minuetes and seconds and miliseconds
 
+      // Check all filter conditions
       const inDateRange =
         transactionDate >= startDate && transactionDate <= endDate;
       const inCategory =
         filters.category === "All" || t.category === filters.category;
+      const inType = filters.type === "All" || t.type === filters.type;
 
-      return inDateRange && inCategory;
+      return inDateRange && inCategory && inType;
     });
 
-    // Sort transactions based on filters
-    return filtered.sort((a, b) => {
+    // Then, sort the filtered results
+    return [...filtered].sort((a, b) => {
       const multiplier = filters.sortOrder === "desc" ? -1 : 1;
+
       if (filters.sortBy === "date") {
-        return multiplier * (new Date(a.date) - new Date(b.date));
-      } else if (filters.sortBy === "amount") {
-        return multiplier * (a.amount - b.amount);
+        // For dates, parse them once for efficiency
+        const dateA = new Date(a.date).getTime();
+        const dateB = new Date(b.date).getTime();
+        return multiplier * (dateA - dateB);
       }
-      return 0;
+
+      if (filters.sortBy === "amount") {
+        // For amounts, ensure we're comparing numbers
+        const amountA = Number(a.amount);
+        const amountB = Number(b.amount);
+        return multiplier * (amountA - amountB);
+      }
+
+      // Default to date sort if sortBy is invalid
+      return (
+        multiplier * (new Date(a.date).getTime() - new Date(b.date).getTime())
+      );
     });
   }, [transactions, filters]);
+
+  const filteredTransactions = filteredAndSortedTransactions;
 
   const totalIncome = filteredTransactions
     .filter((t) => t.type === TRANSACTION_TYPE.INCOME)
@@ -83,19 +105,92 @@ const Reports = () => {
     .filter((t) => t.type === TRANSACTION_TYPE.EXPENSE)
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const formatCurrency = (amount) =>
-    new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(amount);
+  // Category analysis
+  const categoryAnalysis = useMemo(() => {
+    const analysis = {};
+    // Filter transactions based on the current filter type
+    const transactionsToAnalyze = filteredTransactions.filter((t) =>
+      filters.type === "All" ? true : t.type === filters.type
+    );
+
+    transactionsToAnalyze.forEach((t) => {
+      if (!analysis[t.category]) {
+        analysis[t.category] = {
+          total: 0,
+          count: 0,
+          expenses: 0,
+          income: 0,
+        };
+      }
+      analysis[t.category].total += t.amount;
+      analysis[t.category].count += 1;
+      if (t.type === TRANSACTION_TYPE.EXPENSE) {
+        analysis[t.category].expenses += t.amount;
+      } else {
+        analysis[t.category].income += t.amount;
+      }
+    });
+    return analysis;
+  }, [filteredTransactions, filters.type]);
+
+  // Monthly comparison
+  const monthlyComparison = useMemo(() => {
+    const comparison = {};
+    filteredTransactions.forEach((t) => {
+      const date = new Date(t.date);
+
+      const monthYear = `${date.getFullYear()}-${String(
+        date.getMonth() + 1
+      ).padStart(2, "0")}`;//Formats it as "YYYY-MM" (e.g., "2025-09")
+
+      if (!comparison[monthYear]) {
+        comparison[monthYear] = {
+          income: 0,
+          expenses: 0,
+        };
+      }
+      if (t.type === TRANSACTION_TYPE.INCOME) {
+        comparison[monthYear].income += t.amount;
+      } else {
+        comparison[monthYear].expenses += t.amount;
+      }
+    });
+    
+    return comparison;
+  }, [filteredTransactions]);
+
+  const handleExport = () => {
+    const csvContent = [
+      ["Date", "Description", "Category", "Type", "Amount"],
+      ...filteredTransactions.map((t) => [
+        t.date,
+        t.description,
+        t.category,
+        t.type,
+        t.amount,
+      ]),
+    ]
+      .map((row) => row.join(","))
+      .join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `transactions-${filters.startDate}-to-${filters.endDate}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-bold text-white">Reports</h1>
 
       {/* Filters */}
-      <div className="bg-gray-800 p-4 rounded-lg shadow-lg space-y-4 md:space-y-0 md:flex md:items-end md:space-x-4">
-        <div>
+      <div className="bg-gray-800 p-4 rounded-lg shadow-lg space-y-4 md:space-y-0 md:flex md:items-end md:justify-around md:space-x-4">
+        <div className="w-52">
           <label
             htmlFor="startDate"
             className="block text-sm font-medium text-gray-300"
@@ -110,7 +205,7 @@ const Reports = () => {
             className="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm text-white p-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
         </div>
-        <div>
+        <div className="w-52">
           <label
             htmlFor="endDate"
             className="block text-sm font-medium text-gray-300"
@@ -125,7 +220,7 @@ const Reports = () => {
             className="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm text-white p-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
         </div>
-        <div>
+        <div className="w-52">
           <label
             htmlFor="category"
             className="block text-sm font-medium text-gray-300"
@@ -146,7 +241,25 @@ const Reports = () => {
             ))}
           </select>
         </div>
-        <div>
+        <div className="w-52">
+          <label
+            htmlFor="type"
+            className="block text-sm font-medium text-gray-300"
+          >
+            Type
+          </label>
+          <select
+            name="type"
+            value={filters.type}
+            onChange={handleFilterChange}
+            className="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm text-white p-2 focus:ring-indigo-500 focus:border-indigo-500"
+          >
+            <option value="All">All</option>
+            <option value="INCOME">Income</option>
+            <option value="EXPENSE">Expense</option>
+          </select>
+        </div>
+        <div className="w-52">
           <label
             htmlFor="sortBy"
             className="block text-sm font-medium text-gray-300"
@@ -163,7 +276,7 @@ const Reports = () => {
             <option value="amount">Amount</option>
           </select>
         </div>
-        <div>
+        <div className="w-52">
           <label
             htmlFor="sortOrder"
             className="block text-sm font-medium text-gray-300"
@@ -179,26 +292,6 @@ const Reports = () => {
             <option value="desc">Newest First</option>
             <option value="asc">Oldest First</option>
           </select>
-        </div>
-        <div className="flex space-x-2 pt-4 md:pt-0">
-          <button
-            onClick={() => setDateRange("weekly")}
-            className="bg-gray-600 hover:bg-gray-500 text-white font-semibold py-2 px-4 rounded-lg text-sm"
-          >
-            Last 7 Days
-          </button>
-          <button
-            onClick={() => setDateRange("monthly")}
-            className="bg-gray-600 hover:bg-gray-500 text-white font-semibold py-2 px-4 rounded-lg text-sm"
-          >
-            Last Month
-          </button>
-          <button
-            onClick={() => setDateRange("yearly")}
-            className="bg-gray-600 hover:bg-gray-500 text-white font-semibold py-2 px-4 rounded-lg text-sm"
-          >
-            Last Year
-          </button>
         </div>
       </div>
 
@@ -258,7 +351,7 @@ const Reports = () => {
                   </td>
                   <td
                     className={`px-5 py-4 border-b border-gray-700 text-sm font-semibold ${
-                      t.type === "Income" ? "text-green-400" : "text-red-400"
+                      t.type === "INCOME" ? "text-green-400" : "text-red-400"
                     }`}
                   >
                     {formatCurrency(t.amount)}
@@ -276,6 +369,82 @@ const Reports = () => {
           <p className="text-gray-400">
             No transactions match the selected filters.
           </p>
+        </div>
+      )}
+
+      {/* Category Analysis */}
+      {filteredTransactions.length > 0 && (
+        <div className="bg-gray-800 p-6 rounded-lg shadow-lg">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-xl font-bold text-white">Category Analysis</h2>
+            <button
+              onClick={handleExport}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg text-sm"
+            >
+              Export to CSV
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {Object.entries(categoryAnalysis).map(([category, data]) => (
+              <div key={category} className="bg-gray-700 p-4 rounded-lg">
+                <h3 className="text-lg font-semibold text-white mb-2">
+                  {category}
+                </h3>
+                <div className="space-y-1">
+                  <p className="text-sm text-gray-300">
+                    Total Transactions: {data.count}
+                  </p>
+                  {data.income > 0 && (
+                    <p className="text-sm text-green-400">
+                      Total Income: {formatCurrency(data.income)}
+                    </p>
+                  )}
+                  {data.expenses > 0 && (
+                    <p className="text-sm text-red-400">
+                      Total Expenses: {formatCurrency(data.expenses)}
+                    </p>
+                  )}
+                  <p className="text-sm text-white">
+                    Net: {formatCurrency(data.income - data.expenses)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Monthly Comparison */}
+      {Object.keys(monthlyComparison).length > 0 && (
+        <div className="bg-gray-800 p-6 rounded-lg shadow-lg">
+          <h2 className="text-xl font-bold text-white mb-4">
+            Monthly Comparison
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {Object.entries(monthlyComparison)
+              .sort((a, b) => b[0].localeCompare(a[0]))
+              .map(([month, data]) => (
+                <div key={month} className="bg-gray-700 p-4 rounded-lg">
+                  <h3 className="text-lg font-semibold text-white mb-2">
+                    {new Date(month + "-01").toLocaleDateString("en-IN", {
+                      month: "long",
+                      year: "numeric",
+                    })}
+                  </h3>
+                  <div className="space-y-1">
+                    <p className="text-sm text-green-400">
+                      Income: {formatCurrency(data.income)}
+                    </p>
+                    <p className="text-sm text-red-400">
+                      Expenses: {formatCurrency(data.expenses)}
+                    </p>
+                    <p className="text-sm text-white">
+                      Net: {formatCurrency(data.income - data.expenses)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+          </div>
         </div>
       )}
     </div>
